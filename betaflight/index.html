@@ -39,6 +39,9 @@ select,input[type=search]{width:100%;margin-top:4px;padding:8px;font:inherit;col
 #status{flex:1;min-width:12rem;color:var(--muted);font-size:14px}
 #status.ok{color:var(--ok)}
 #sum{margin-top:10px;color:var(--muted);font:12px/1.4 var(--f-mono);overflow-wrap:anywhere}
+#stats table{width:100%;border-collapse:collapse;font:14px/1.5 var(--f-mono);margin-top:10px}
+#stats th,#stats td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left}
+#stats .n{text-align:right;font-variant-numeric:tabular-nums}
 ol,ul{margin:0;padding-left:1.3rem}
 li+li{margin-top:5px}
 code{font-family:var(--f-mono);font-size:.9em;overflow-wrap:anywhere}
@@ -118,6 +121,12 @@ save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
       <li>The flight controller disarms immediately. Other MSP ports, receivers and the Betaflight App see the real state.</li>
       <li>To go back, flash official Betaflight from the Betaflight App.</li>
     </ul>
+  </section>
+
+  <section class="box" id="stats" hidden>
+    <h2>Build and download stats</h2>
+    <p class="muted">One row per build (board + version + option set). Downloads are GitHub's own counters for each hex file: they count every download (this page and direct links), do not say who downloaded, and lag by about 10 minutes.</p>
+    <div id="statsbody"></div>
   </section>
 
   <section class="box">
@@ -335,6 +344,35 @@ save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
     status('Building on GitHub. Usually 2 to 5 minutes; keep this page open.');
     timer = setTimeout(tick, every * 1000);
   }
+
+  // ?stats: every build release with its download count (GitHub API, 60 requests an hour)
+  async function stats() {
+    const rows = [];
+    for (let page = 1; page <= 5; page++) {
+      const list = await load(GH + '/releases?per_page=100&page=' + page);
+      for (const r of list) {
+        const a = /^b-[0-9a-f]{10}$/.test(r.tag_name) && r.assets.find(x => x.name.endsWith('.hex'));
+        const m = a && /^betaflight_(.+?)_([A-Z0-9_]+)_dsarmhold_([0-9a-f]{10})_UNOFFICIAL\.hex$/.exec(a.name);
+        if (m) rows.push({target: m[2], version: m[1], key: m[3], date: r.created_at.slice(0, 10), dl: a.download_count || 0});
+      }
+      if (list.length < 100) break;
+    }
+    rows.sort((a, b) => b.dl - a.dl || b.date.localeCompare(a.date));
+    const cell = (tag, text, cls) => { const c = document.createElement(tag); c.textContent = text; if (cls) c.className = cls; return c; };
+    const t = document.createElement('table'), head = document.createElement('tr');
+    ['Target', 'Version', 'Key', 'Built', 'Downloads'].forEach((h, i) => head.append(cell('th', h, i === 4 ? 'n' : '')));
+    t.append(head);
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      [r.target, r.version, r.key, r.date, r.dl].forEach((v, i) => tr.append(cell('td', String(v), i === 4 ? 'n' : '')));
+      t.append(tr);
+    }
+    const boards = new Set(rows.map(r => r.target)).size, total = rows.reduce((n, r) => n + r.dl, 0);
+    $('statsbody').replaceChildren(
+      cell('p', rows.length + (rows.length === 1 ? ' build, ' : ' builds, ') + boards + (boards === 1 ? ' board, ' : ' boards, ') + total + (total === 1 ? ' download' : ' downloads') + '. Read ' + new Date().toLocaleString() + '.'), t);
+    $('stats').hidden = false;
+  }
+  if (query.has('stats')) stats().catch(e => { $('statsbody').textContent = e.message; $('stats').hidden = false; });
 
   Promise.all([load(RAW + 'versions.json'), load(BF + '/targets')])
     .then(([v, t]) => {
