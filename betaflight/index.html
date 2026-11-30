@@ -87,7 +87,7 @@ footer{color:var(--muted);font-size:14px}
 
   <section class="box">
     <h2>3. Get the firmware</h2>
-    <p class="muted">If someone already built this exact board and option set, it downloads at once. Otherwise you send a build request: it opens a pre-filled GitHub issue (a free GitHub account is needed), you press <b>Create</b>, and the firmware is built on GitHub in about 5 minutes. Keep this page open; it shows the download when it is ready.</p>
+    <p class="muted">If someone already built this exact board and option set, it downloads at once. Otherwise press <b>Build firmware</b>: it is built on GitHub in about 2 to 5 minutes, no account needed. Keep this page open; it shows the download when it is ready.</p>
     <div class="get">
       <button class="btn" id="go" type="button" disabled>Check</button>
       <a class="btn" id="download" aria-disabled="true" hidden>Download</a>
@@ -137,7 +137,8 @@ save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
   const RAW = 'https://raw.githubusercontent.com/' + REPO + '/main/';
   const GH = 'https://api.github.com/repos/' + REPO;
   const BF = 'https://build.betaflight.com/api';
-  const POLL_S = 30, POLL_MAX = 40;       // 20 minutes, inside GitHub's 60 requests an hour
+  const WORKER = 'https://bf-disarm-hold.windfpv.workers.dev';   // starts builds, no GitHub account needed
+  const POLL_S = 15;                      // seconds between status checks
   const $ = id => document.getElementById(id);
   const norm = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const query = new URLSearchParams(location.search);
@@ -216,24 +217,72 @@ save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
     status(ready ? 'Press Check.' : 'Pick your target.');
   }
 
-  async function release(key) {
-    const r = await fetch(GH + '/releases/tags/b-' + key, {cache: 'no-store'});
-    if (r.status === 404) return null;
-    if (r.status === 403 || r.status === 429) throw new Error('GitHub is limiting requests from this connection (60 an hour). Try again later.');
-    if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
-    const rel = await r.json();
-    return rel.assets.find(a => a.name.endsWith('.hex')) || null;
+  // build state from the Worker: {state: ready|building|failed|none, file, url, size, sha256, log}
+  async function workerState(key) {
+    const r = await fetch(WORKER + '/status?key=' + key, {cache: 'no-store'});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'The build server answered ' + r.status + '.');
+    return j;
   }
 
-  function offer(a) {
+  // fallback when the Worker can't be reached: read the release from GitHub (60 requests an hour)
+  async function githubState(key) {
+    const r = await fetch(GH + '/releases/tags/b-' + key, {cache: 'no-store'});
+    if (r.status === 404) return {state: 'none', key};
+    if (r.status === 403 || r.status === 429) throw new Error('GitHub is limiting requests from this connection (60 an hour). Try again later.');
+    if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
+    const a = (await r.json()).assets.find(x => x.name.endsWith('.hex'));
+    return a ? {state: 'ready', key, file: a.name, url: a.browser_download_url, size: a.size, sha256: (a.digest || '').replace('sha256:', '')}
+             : {state: 'none', key};
+  }
+
+  function offer(s) {
     stop();
     const link = $('download');
-    link.href = a.browser_download_url;
+    link.href = s.url;
     link.hidden = false;
     link.setAttribute('aria-disabled', 'false');
     $('go').disabled = true;
-    status('Ready: ' + a.name + ', ' + (a.size / 1e6).toFixed(2) + ' MB', true);
-    $('sum').textContent = a.digest ? 'File SHA-256: ' + a.digest.replace('sha256:', '') : '';
+    status('Ready: ' + s.file + ', ' + (s.size / 1e6).toFixed(2) + ' MB', true);
+    $('sum').textContent = s.sha256 ? 'File SHA-256: ' + s.sha256 : '';
+  }
+
+  function failed(s) {
+    stop();
+    const a = document.createElement('a');
+    a.href = s.log; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'build log';
+    $('status').className = '';
+    $('status').replaceChildren('The build failed. Please report it on Discord with your target and options (', a, ').');
+    $('go').disabled = false;
+    $('go').textContent = 'Check';
+    $('go').onclick = check;
+  }
+
+  // the old route: a GitHub issue starts the build (needs a GitHub account)
+  function issueRoute(version, target, opts, key) {
+    const body = 'Version: ' + version + '\nTarget: ' + target + '\nOptions: ' + opts.join(' ') +
+      '\n\nPress Create below. The build starts by itself and this issue gets the download link when it is done.';
+    const url = 'https://github.com/' + REPO + '/issues/new?title=' + encodeURIComponent('Build request: ' + target + ' ' + version) +
+      '&body=' + encodeURIComponent(body);
+    $('go').textContent = 'Request build on GitHub';
+    $('go').disabled = false;
+    $('go').onclick = () => { window.open(url, '_blank', 'noopener'); wait(key, githubState, 30); };
+    status('The build server is not reachable. You can still request the build on GitHub (needs a free account), then press Create there.');
+  }
+
+  async function startBuild(version, target, opts, key) {
+    $('go').disabled = true;
+    status('Starting the build...');
+    try {
+      const r = await fetch(WORKER + '/build', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({version, target, options: opts})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { $('go').disabled = false; return status(j.error || 'The build server answered ' + r.status + '.'); }
+      if (j.state === 'ready') return offer(j);
+      wait(key, workerState, POLL_S);
+    } catch (e) {
+      issueRoute(version, target, opts, key);
+    }
   }
 
   async function check() {
@@ -247,44 +296,44 @@ save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
       if (!rel.cloudBuild) { $('go').disabled = false; return status(target + ' has no option builds for ' + version + ', so it can\'t carry the hold.'); }
       const key = await keyOf(version, target, opts);
       $('sum').textContent = 'Build key ' + key + ': ' + opts.join(' ');
-      const a = await release(key);
-      if (a) return offer(a);
-      const body = 'Version: ' + version + '\nTarget: ' + target + '\nOptions: ' + opts.join(' ') +
-        '\n\nPress Create below. The build starts by itself and this issue gets the download link when it is done.';
-      const url = 'https://github.com/' + REPO + '/issues/new?title=' + encodeURIComponent('Build request: ' + target + ' ' + version) +
-        '&body=' + encodeURIComponent(body);
-      $('go').textContent = 'Request build';
+      let s;
+      try { s = await workerState(key); } catch (e) { return issueRoute(version, target, opts, key); }
+      if (s.state === 'ready') return offer(s);
+      if (s.state === 'building') return wait(key, workerState, POLL_S);
+      $('go').textContent = 'Build firmware';
       $('go').disabled = false;
-      $('go').onclick = () => { window.open(url, '_blank', 'noopener'); wait(key); };
-      status('Not built yet. Press Request build, then Create on GitHub.');
+      $('go').onclick = () => startBuild(version, target, opts, key);
+      status('Not built yet. Press Build firmware: it takes about 2 to 5 minutes.');
     } catch (e) {
       $('go').disabled = false;
       status(e instanceof TypeError ? "Can't reach the server. Check your connection." : e.message);
     }
   }
 
-  function wait(key) {
+  function wait(key, read, every) {
     stop();
     $('go').disabled = true;
+    const started = Date.now();
     const tick = async () => {
       polls++;
       try {
-        const a = await release(key);
-        if (a) return offer(a);
+        const s = await read(key);
+        if (s.state === 'ready') return offer(s);
+        if (s.state === 'failed') return failed(s);
       } catch (e) {
-        return status(e instanceof TypeError ? "Can't reach GitHub." : e.message);
+        if (!(e instanceof TypeError)) return status(e.message);   // a network blip just tries again
       }
-      if (polls >= POLL_MAX) {
+      if (Date.now() - started > 20 * 60 * 1000) {
         $('go').disabled = false;
         $('go').textContent = 'Check';
         $('go').onclick = check;
-        return status('Not ready after 20 minutes. Check your GitHub issue for the result, or press Check later.');
+        return status('Not ready after 20 minutes. Press Check later, or ask on Discord.');
       }
-      status('Waiting for the build (' + Math.round(polls * POLL_S / 60) + ' min). Did you press Create on GitHub? It usually takes about 5 minutes.');
-      timer = setTimeout(tick, POLL_S * 1000);
+      status('Building on GitHub (' + Math.floor((Date.now() - started) / 60000) + ' min). Usually 2 to 5 minutes; keep this page open.');
+      timer = setTimeout(tick, every * 1000);
     };
-    status('Waiting for you to press Create on GitHub...');
-    timer = setTimeout(tick, POLL_S * 1000);
+    status('Building on GitHub. Usually 2 to 5 minutes; keep this page open.');
+    timer = setTimeout(tick, every * 1000);
   }
 
   Promise.all([load(RAW + 'versions.json'), load(BF + '/targets')])
