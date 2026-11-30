@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Betaflight Disarm Hold Firmware (unofficial)</title>
+<meta name="description" content="Unofficial Betaflight firmware with an MSP disarm hold for HD goggles, built on request with your own build options.">
+<link rel="icon" type="image/png" href="../icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500&display=swap">
+<style>
+:root{--bg:#f2f4f6;--panel:#fff;--ink:#18212b;--muted:#5b6876;--line:#d6dce3;--accent:#c77a12;--warn:#fff4e2;--ok:#1f7a3a;
+  --f-display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;--f-body:"Barlow","Segoe UI",Roboto,Arial,sans-serif;--f-mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#11161c;--panel:#18202a;--ink:#e4e9ee;--muted:#93a1b0;--line:#2b3644;--accent:#e7a33e;--warn:#2c261b;--ok:#5cc47e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-body)}
+a{color:var(--accent)}
+main{max-width:48rem;margin:0 auto;padding:28px 16px 56px;display:grid;gap:20px}
+header{display:flex;gap:16px;align-items:center}
+header img{width:72px;height:72px;flex:none}
+h1{font:700 clamp(27px,5vw,38px)/1.1 var(--f-display);margin:0}
+h2{font:600 20px var(--f-display);margin:0 0 8px}
+h3{font:600 16px var(--f-display);margin:16px 0 6px}
+p{margin:0}
+p+p{margin-top:8px}
+.muted{color:var(--muted)}
+.box{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.warn{background:var(--warn);border-color:var(--accent)}
+.row{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr);gap:12px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label{display:block;font-size:14px;color:var(--muted)}
+select,input[type=search]{width:100%;margin-top:4px;padding:8px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+#target{height:12rem;margin-top:12px;font:14px/1.5 var(--f-mono)}
+#general{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:4px 14px}
+#general label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}
+#general input{accent-color:var(--accent)}
+.get{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:16px}
+.btn{padding:10px 24px;border:0;border-radius:7px;background:var(--accent);color:#10151b;font:500 16px var(--f-body);text-decoration:none;cursor:pointer}
+.btn[aria-disabled=true],.btn:disabled{opacity:.4;pointer-events:none}
+#status{flex:1;min-width:12rem;color:var(--muted);font-size:14px}
+#status.ok{color:var(--ok)}
+#sum{margin-top:10px;color:var(--muted);font:12px/1.4 var(--f-mono);overflow-wrap:anywhere}
+ol,ul{margin:0;padding-left:1.3rem}
+li+li{margin-top:5px}
+code{font-family:var(--f-mono);font-size:.9em;overflow-wrap:anywhere}
+pre{margin:6px 0;padding:8px 10px;overflow-x:auto;background:var(--bg);border-radius:6px;font:14px/1.5 var(--f-mono)}
+footer{color:var(--muted);font-size:14px}
+@media (max-width:34rem){.row,.row3{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="../icon.png" alt="">
+    <div>
+      <h1>Betaflight Disarm Hold Firmware</h1>
+      <p class="muted">For HD goggles that stop recording at disarm, before the stats screen appears.</p>
+    </div>
+  </header>
+
+  <section class="box warn">
+    <p><b>Unofficial and experimental. Not made or supported by the Betaflight team.</b></p>
+    <p>Each file is official Betaflight source with one added setting, built with the options you pick below, like the Betaflight App's cloud build. The feature was flight tested on 4.5.5; <b>most boards and option sets have never been run on hardware.</b> Test with props off first. Report problems on the Discord below, not to Betaflight.</p>
+  </section>
+
+  <section class="box">
+    <h2>1. Board</h2>
+    <div class="row">
+      <label>Betaflight version <select id="version" disabled></select></label>
+      <label>Search target <input id="search" type="search" autocomplete="off" placeholder="e.g. matekf405te" disabled></label>
+    </div>
+    <select id="target" size="8" aria-label="Target" disabled></select>
+    <p class="muted" id="tinfo" style="margin-top:8px">Run <code>version</code> in the CLI: the target is the name after the MCU, e.g. <code>MATEKF405TE</code>.</p>
+  </section>
+
+  <section class="box">
+    <h2>2. Build options</h2>
+    <p class="muted">Same choices as the Betaflight App's firmware flasher. Pick what your craft uses; anything left out is not in the firmware.</p>
+    <div class="row3" style="margin-top:10px">
+      <label>Radio protocol <select id="radio" disabled></select></label>
+      <label>Telemetry <select id="telemetry" disabled></select></label>
+      <label>Motor protocol <select id="motor" disabled></select></label>
+    </div>
+    <h3>Other options</h3>
+    <div id="general"></div>
+    <p class="muted" style="margin-top:8px">OSD (HD) is always on: the hold works through the HD OSD port.</p>
+  </section>
+
+  <section class="box">
+    <h2>3. Get the firmware</h2>
+    <p class="muted">If someone already built this exact board and option set, it downloads at once. Otherwise you send a build request: it opens a pre-filled GitHub issue (a free GitHub account is needed), you press <b>Create</b>, and the firmware is built on GitHub in about 5 minutes. Keep this page open; it shows the download when it is ready.</p>
+    <div class="get">
+      <button class="btn" id="go" type="button" disabled>Check</button>
+      <a class="btn" id="download" aria-disabled="true" hidden>Download</a>
+      <span id="status" role="status">Loading the version and target lists...</span>
+    </div>
+    <p id="sum"></p>
+    <noscript>This page needs JavaScript.</noscript>
+  </section>
+
+  <section class="box">
+    <h2>Install</h2>
+    <ol>
+      <li>Make a full <code>diff all</code> backup in the CLI. Run <code>version</code> too and note your exact target.</li>
+      <li>Pick the same Betaflight version you run now if you can: a <code>diff all</code> from another version may not restore cleanly.</li>
+      <li>In the Betaflight App's firmware flasher choose <b>Load Firmware [Local]</b>, select the downloaded file and flash with <b>Full chip erase</b>.</li>
+      <li>Restore your setup: paste your <code>diff all</code> into the CLI and save.</li>
+      <li>The HD air unit's UART needs MSP and the VTX (MSP + DisplayPort) function, as usual for HD OSD.</li>
+      <li>Set in the CLI:<pre>set osd_msp_disarm_hold = 5
+save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
+      <li>Bench test with props off: arm, let the motors run for 10 seconds or more, then disarm. The motors must stop at once while the goggles keep recording.</li>
+    </ol>
+  </section>
+
+  <section class="box">
+    <h2>What it changes</h2>
+    <ul>
+      <li>For the set time after a disarm, status replies on the HD VTX port still say armed. That is what keeps the goggles recording.</li>
+      <li>The flight controller disarms immediately. Other MSP ports, receivers and the Betaflight App see the real state.</li>
+      <li>To go back, flash official Betaflight from the Betaflight App.</li>
+    </ul>
+  </section>
+
+  <section class="box">
+    <h2>Source and license</h2>
+    <p>GPL-3.0, like Betaflight. Every build is made on GitHub from the public <a href="https://github.com/erwinquilloy/betaflight-disarm-hold-builds">build recipe</a> and published as a <a href="https://github.com/erwinquilloy/betaflight-disarm-hold-builds/releases">release</a> with its patch, options and license. INAV users: <a href="../">INAV version of this page</a>.</p>
+  </section>
+
+  <footer>
+    <p>☕ If this saved you time, a tip helps keep it going: <a href="https://paypal.me/iamwinq" target="_blank" rel="noopener">paypal.me/iamwinq</a> · <a href="https://discord.gg/w7W2T8sgqn" target="_blank" rel="noopener">💬 Questions and reports on Discord</a></p>
+    <p>Not affiliated with the Betaflight project.</p>
+  </footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  const REPO = 'erwinquilloy/betaflight-disarm-hold-builds';
+  const RAW = 'https://raw.githubusercontent.com/' + REPO + '/main/';
+  const GH = 'https://api.github.com/repos/' + REPO;
+  const BF = 'https://build.betaflight.com/api';
+  const POLL_S = 30, POLL_MAX = 40;       // 20 minutes, inside GitHub's 60 requests an hour
+  const $ = id => document.getElementById(id);
+  const norm = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const query = new URLSearchParams(location.search);
+  let versions = {}, targets = [], groups = null, timer = 0, polls = 0;
+
+  const status = (text, ok) => { $('status').textContent = text; $('status').className = ok ? 'ok' : ''; };
+  const load = url => fetch(url, {cache: 'no-store'}).then(r => {
+    if (r.status === 403 || r.status === 429) throw new Error('GitHub is limiting requests from this connection (60 an hour). Try again later.');
+    if (!r.ok) throw new Error(url.split('/')[2] + ' answered ' + r.status + '.');
+    return r.json();
+  });
+
+  function fillTargets() {
+    const box = $('target'), keep = box.value, q = norm($('search').value);
+    const hits = targets.filter(t => norm(t.target).includes(q)).slice(0, 400);
+    box.replaceChildren(...hits.map(t => new Option(t.target + '  (' + t.mcu + ')', t.target)));
+    if (hits.some(t => t.target === keep)) box.value = keep;
+    else if (hits.length === 1) box.value = hits[0].target;
+    else box.selectedIndex = -1;
+    changed();
+  }
+
+  function options(sel, list, none) {
+    sel.replaceChildren(...list.map(o => new Option(o.value ? o.name : none, o.value)));
+    const d = list.find(o => o.default);
+    sel.value = d ? d.value : list[0].value;
+    sel.disabled = false;
+  }
+
+  function loadOptions() {
+    groups = null;
+    stop();
+    for (const id of ['radio', 'telemetry', 'motor']) $(id).disabled = true;
+    $('general').replaceChildren();
+    return load(RAW + 'options/' + $('version').value + '.json').then(g => {
+      groups = g;
+      options($('radio'), g.radioProtocols);
+      options($('telemetry'), g.telemetryProtocols, 'None');
+      options($('motor'), g.motorProtocols);
+      $('general').replaceChildren(...g.generalOptions.map(o => {
+        const l = document.createElement('label'), c = document.createElement('input');
+        c.type = 'checkbox'; c.value = o.value; c.checked = !!o.default;
+        if (o.value === 'USE_OSD_HD') { c.checked = true; c.disabled = true; }
+        c.addEventListener('change', changed);
+        l.append(c, o.name);
+        return l;
+      }));
+      changed();
+    });
+  }
+
+  function selection() {
+    const opts = [$('radio').value, $('telemetry').value, $('motor').value];
+    for (const c of $('general').querySelectorAll('input')) if (c.checked) opts.push(c.value);
+    return Array.from(new Set(opts.filter(Boolean))).sort();
+  }
+
+  // the same key the build recipe computes (request.py)
+  async function keyOf(version, target, opts) {
+    const text = 'bf1|' + version + '|' + target + '|' + opts.join(' ');
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join('').slice(0, 10);
+  }
+
+  function stop() { clearTimeout(timer); timer = 0; polls = 0; }
+
+  function changed() {
+    stop();
+    $('download').hidden = true;
+    $('download').setAttribute('aria-disabled', 'true');
+    $('sum').textContent = '';
+    const ready = groups && $('target').value;
+    $('go').disabled = !ready;
+    $('go').textContent = 'Check';
+    $('go').onclick = check;
+    status(ready ? 'Press Check.' : 'Pick your target.');
+  }
+
+  async function release(key) {
+    const r = await fetch(GH + '/releases/tags/b-' + key, {cache: 'no-store'});
+    if (r.status === 404) return null;
+    if (r.status === 403 || r.status === 429) throw new Error('GitHub is limiting requests from this connection (60 an hour). Try again later.');
+    if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
+    const rel = await r.json();
+    return rel.assets.find(a => a.name.endsWith('.hex')) || null;
+  }
+
+  function offer(a) {
+    stop();
+    const link = $('download');
+    link.href = a.browser_download_url;
+    link.hidden = false;
+    link.setAttribute('aria-disabled', 'false');
+    $('go').disabled = true;
+    status('Ready: ' + a.name + ', ' + (a.size / 1e6).toFixed(2) + ' MB', true);
+    $('sum').textContent = a.digest ? 'File SHA-256: ' + a.digest.replace('sha256:', '') : '';
+  }
+
+  async function check() {
+    const version = $('version').value, target = $('target').value, opts = selection();
+    $('go').disabled = true;
+    try {
+      status('Checking that ' + target + ' has a ' + version + ' cloud build...');
+      const info = await load(BF + '/targets/' + encodeURIComponent(target));
+      const rel = (info.releases || []).find(r => r.release === version);
+      if (!rel || rel.withdrawn) { $('go').disabled = false; return status(target + ' has no Betaflight ' + version + ' release. Pick another version.'); }
+      if (!rel.cloudBuild) { $('go').disabled = false; return status(target + ' has no option builds for ' + version + ', so it can\'t carry the hold.'); }
+      const key = await keyOf(version, target, opts);
+      $('sum').textContent = 'Build key ' + key + ': ' + opts.join(' ');
+      const a = await release(key);
+      if (a) return offer(a);
+      const body = 'Version: ' + version + '\nTarget: ' + target + '\nOptions: ' + opts.join(' ') +
+        '\n\nPress Create below. The build starts by itself and this issue gets the download link when it is done.';
+      const url = 'https://github.com/' + REPO + '/issues/new?title=' + encodeURIComponent('Build request: ' + target + ' ' + version) +
+        '&body=' + encodeURIComponent(body);
+      $('go').textContent = 'Request build';
+      $('go').disabled = false;
+      $('go').onclick = () => { window.open(url, '_blank', 'noopener'); wait(key); };
+      status('Not built yet. Press Request build, then Create on GitHub.');
+    } catch (e) {
+      $('go').disabled = false;
+      status(e instanceof TypeError ? "Can't reach the server. Check your connection." : e.message);
+    }
+  }
+
+  function wait(key) {
+    stop();
+    $('go').disabled = true;
+    const tick = async () => {
+      polls++;
+      try {
+        const a = await release(key);
+        if (a) return offer(a);
+      } catch (e) {
+        return status(e instanceof TypeError ? "Can't reach GitHub." : e.message);
+      }
+      if (polls >= POLL_MAX) {
+        $('go').disabled = false;
+        $('go').textContent = 'Check';
+        $('go').onclick = check;
+        return status('Not ready after 20 minutes. Check your GitHub issue for the result, or press Check later.');
+      }
+      status('Waiting for the build (' + Math.round(polls * POLL_S / 60) + ' min). Did you press Create on GitHub? It usually takes about 5 minutes.');
+      timer = setTimeout(tick, POLL_S * 1000);
+    };
+    status('Waiting for you to press Create on GitHub...');
+    timer = setTimeout(tick, POLL_S * 1000);
+  }
+
+  Promise.all([load(RAW + 'versions.json'), load(BF + '/targets')])
+    .then(([v, t]) => {
+      versions = v;
+      targets = t.filter(x => x && x.target).sort((a, b) => a.target.localeCompare(b.target));
+      $('version').replaceChildren(...Object.keys(versions).map(x => new Option(x, x)));
+      if (versions[query.get('v')]) $('version').value = query.get('v');
+      $('search').value = query.get('t') || '';
+      for (const id of ['version', 'search', 'target']) $(id).disabled = false;
+      return loadOptions().then(() => {
+        fillTargets();
+        const exact = Array.from($('target').options).find(o => o.value === query.get('t'));
+        if (exact) { $('target').value = exact.value; changed(); }
+      });
+    })
+    .catch(e => status(e instanceof TypeError ? "Can't reach the server. Reload later." : e.message));
+
+  $('version').addEventListener('change', () => loadOptions().catch(e => status(e.message)));
+  $('search').addEventListener('input', fillTargets);
+  $('target').addEventListener('change', changed);
+  for (const id of ['radio', 'telemetry', 'motor']) $(id).addEventListener('change', changed);
+})();
+</script>
+</body>
+</html>
