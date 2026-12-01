@@ -115,6 +115,14 @@ save</pre>0 to 7 seconds. 0 is off, and is the default.</li>
   </section>
 
   <section class="box">
+    <h2>HD canvas size (optional)</h2>
+    <p>Tick <b>Visor_UHD_fonts</b> in the options for the Visor UHD fonts: the OSD grid is locked to 60x22 (the WTFOS size), so no CLI lines are needed. Without it the goggles' size is used, as in official Betaflight.</p>
+    <p>The size the VTX reports or the Betaflight App sets no longer replaces it. To go back to the VTX's size:</p>
+    <pre>set osd_canvas_lock = OFF
+save</pre>
+  </section>
+
+  <section class="box">
     <h2>What it changes</h2>
     <ul>
       <li>For the set time after a disarm, status replies on the HD VTX port still say armed. That is what keeps the goggles recording.</li>
